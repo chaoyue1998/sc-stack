@@ -122,20 +122,25 @@ function mockCommand(home: string, name: string, body: string) {
   writeFileSync(join(home, 'bin', name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 })
 }
 
-test('update 拉取后直接刷新两端，拉取失败时保留生效内容', t => {
-  const { home, codex, agy, cli, fails } = fixture(t)
+test('外部更新后仅 apply 刷新两端，规则管理不调用 npx', t => {
+  const { home, codex, agy, base, cli, fails } = fixture(t)
+  mockCommand(home, 'npx', 'echo called > "$HOME/npx-called"')
   cli('apply', '--agents', 'codex', 'agy')
-  const install = `echo "${second}" > "$HOME/.agents/skills/sc-setup/references/base.md"`
-  mockCommand(home, 'npx', install)
-  cli('update')
-  const updated = [read(codex), read(agy)]
-  for (const text of updated) {
+  const initial = [read(codex), read(agy)]
+  writeFileSync(base, second)
+  cli('status')
+  assert.deepEqual([read(codex), read(agy)], initial)
+  fails('update')
+  assert.deepEqual([read(codex), read(agy)], initial)
+  cli('apply')
+  for (const text of [read(codex), read(agy)]) {
     assert.ok(text.includes(second))
     assert.ok(!text.includes(first))
   }
-  mockCommand(home, 'npx', install.replace(second, '未完成的更新') + '\nexit 1')
-  fails('update')
-  assert.deepEqual([read(codex), read(agy)], updated)
+  cli('rollback')
+  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.equal(read(base), second)
+  assert.equal(existsSync(join(home, 'npx-called')), false)
 })
 
 test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规则', t => {
@@ -165,18 +170,20 @@ test('已有完整基础正文时不重复注入，卸载还原原文', t => {
   assert.equal(read(codex), original)
 })
 
-test('仅更新 Skill 不会接入新目标或重新启用已卸载的规则', t => {
-  const { home, codex, agy, base, cli } = fixture(t)
+test('外部更新和 status 不会接入新目标或重新启用已卸载的规则', t => {
+  const { codex, agy, base, cli } = fixture(t)
   mkdirSync(dirname(codex))
   mkdirSync(dirname(agy))
-  mockCommand(home, 'npx', `echo "${second}" > "$HOME/.agents/skills/sc-setup/references/base.md"`)
-  cli('update')
+  writeFileSync(base, second)
+  cli('status')
   assert.equal(read(base).trim(), second)
   assert.equal(existsSync(codex), false)
   assert.equal(existsSync(agy), false)
   cli('apply', '--agents', 'codex')
+  assert.ok(read(codex).includes(second))
   cli('uninstall')
-  cli('update')
+  writeFileSync(base, first)
+  cli('status')
   assert.equal(existsSync(codex), false)
   assert.equal(existsSync(agy), false)
 })
