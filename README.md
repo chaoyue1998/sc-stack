@@ -2,7 +2,9 @@
 
 一份可独立分发的 Agent Skills 仓库，面向 macOS 和 Linux 上的 Codex 与 Antigravity CLI。
 
-**当前仅提供架构骨架。** 公开规则为空，`sc-setup` 可解释目录和类型。安装不会写入个人规则，也不会启动同步。
+内置[基础规则](skills/sc-setup/references/base.md)，涵盖开发约定、黑盒测试和验收要求。只需维护这一份文件，`rules/AGENTS.md` 通过相对软链接引用它。
+
+启用 agy 原生插件后，基础规则随插件加载。用 Skills CLI 安装时，`sc-setup` 会附带这份规则供查阅。安装不会改写现有全局配置，跨设备自动同步尚未实现。
 
 ## 目录
 
