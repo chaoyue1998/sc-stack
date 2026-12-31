@@ -1,0 +1,3 @@
+interface:
+  display_name: "SC Agent"
+  short_description: "开发 AI Agent，划分模型与代码的职责，改进工具调用和任务评测"

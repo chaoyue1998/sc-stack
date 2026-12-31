@@ -17,6 +17,8 @@ npx -y chaoyue1998/sc-stack
 ## 按需加载的技能
 
 - [sc-setup](skills/sc-setup/SKILL.md) 管理全局规则，支持检查、回滚和移除。
+- [sc-review](skills/sc-review/SKILL.md) 审查暂存区、提交和 PR，评估改动收益与回归风险。
+- [sc-agent](skills/sc-agent/SKILL.md) 用于开发和优化 AI Agent 的提示词、上下文、工具调用与任务评测。
 - [sc-test](skills/sc-test/SKILL.md) 用于黑盒验收、集成测试和回归测试。
 - [sc-ops](skills/sc-ops/SKILL.md) 用于生产服务器、宿主机（含 PVE）、虚拟机和容器的运维。
 

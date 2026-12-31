@@ -1,0 +1,3 @@
+interface:
+  display_name: "SC Review"
+  short_description: "审查暂存区、提交和 PR，评估改动收益、复杂度与回归风险"
