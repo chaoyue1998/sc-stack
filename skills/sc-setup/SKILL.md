@@ -5,6 +5,8 @@ description: 用户需要接入、检查、刷新、回滚或移除 sc-stack 全
 
 # SC Stack 基础规则
 
+安装或更新整套技能时运行 `npx -y chaoyue1998/sc-stack`，命令会自动应用全局基础规则。
+
 在本 Skill 目录下运行 `node scripts/setup.ts <操作>`。用户指定目标时，加上 `--agents <名称>`。用 `--help` 查看可选目标。
 
 - `status` 检查规则来源和托管区冲突。
