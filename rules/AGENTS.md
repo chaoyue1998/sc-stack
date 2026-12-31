@@ -1,0 +1,1 @@
+../skills/sc-setup/references/base.md

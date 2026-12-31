@@ -1,0 +1,7 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sc-stack",
+  "repository": "https://github.com/chaoyue1998/sc-stack",
+  "version": "0.1.0",
+  "description": "Shared structure for Codex and Antigravity skills, rules and device profiles."
+}
