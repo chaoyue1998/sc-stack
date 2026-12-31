@@ -9,5 +9,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["skills/**/*.ts", "tests/**/*.ts"]
+  "include": ["skills", "tests"]
 }

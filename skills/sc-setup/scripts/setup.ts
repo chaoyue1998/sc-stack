@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { agents, detected, names, pluginRules, type Agent } from './agents.ts'
+import { agents, checkRuleSource, detected, names, type Agent } from './agents.ts'
 import { applyRule, commit, inspectFile, read, removeRule, type Change, type Entry } from './rules.ts'
 
 export { names, read, commit }
@@ -26,21 +26,19 @@ function saveRules(changes: Change[], results: Result[]) {
   if (changes.length) console.log('开启新会话后生效。')
 }
 
-function main(argv: string[], save: typeof saveRules) {
-  const [action = 'status', flag, ...args] = argv
-  if (action === '-h' || action === '--help') return console.log(help)
-  if (!['status', 'apply', 'rollback', 'uninstall'].includes(action)
-    || (flag !== undefined && (flag !== '--agents' || !args.length))
-    || args.some(arg => !Object.hasOwn(agents, arg))) throw new Error(help)
+export function parseAgents([flag, ...args]: string[]) {
+  if (flag === undefined) return []
+  if (flag === '--agents' && args.length && args.every(arg => Object.hasOwn(agents, arg))) return args
+}
 
+function main(action: string, args: string[], save: typeof saveRules) {
   if (!isAbsolute(config)) throw new Error('XDG_CONFIG_HOME 必须是绝对路径')
   const original = read(stateFile)
   const state: State = JSON.parse(original ?? '{}')
   const managedOnly = action === 'uninstall' || action === 'rollback'
   const selected = names.filter(key => {
-    if (args.length && !args.includes(key)) return false
-    if (managedOnly) return !!state[key]
-    return args.length > 0 || !!state[key] || detected(key)
+    if (managedOnly && !state[key]) return false
+    return args.length ? args.includes(key) : !!state[key] || detected(key)
   })
   if (!selected.length) {
     if (managedOnly) return console.log('没有已托管的规则。')
@@ -54,51 +52,36 @@ function main(argv: string[], save: typeof saveRules) {
   for (const agent of selected) {
     const directory = agents[agent]
     if (!isAbsolute(directory)) throw new Error(`请使用绝对路径 ${directory}`)
-    const path = join(directory, 'AGENTS.md')
     const old = state[agent]
-    const before = inspectFile(path, old)
-    if (action === 'uninstall' && old) {
-      changes.push(removeRule(old, before!))
+    const file = inspectFile(join(directory, 'AGENTS.md'), old)
+    const native = action !== 'uninstall' && checkRuleSource(agent, base)
+    if (old && (action === 'uninstall' || (action === 'apply' && native))) {
+      changes.push(removeRule(file, old))
       delete state[agent]
-      results.push({ agent, status: '已移除托管区', path })
-      continue
     }
-    const override = join(directory, 'AGENTS.override.md')
-    if (agent === 'codex' && read(override)?.trim()) throw new Error(`Codex 全局规则被覆盖，请检查 ${override}`)
-    const native = pluginRules(agent, base)
     if (native) {
-      if (action === 'apply' && old) {
-        changes.push(removeRule(old, before!))
-        delete state[agent]
-      }
       let status = state[agent] ? '插件已启用，请执行 apply 清理重复规则' : '全局规则由插件加载'
-      if (base && (old ? old.original : before)?.includes(base)) {
+      if (base && (old ? old.original : file.before)?.includes(base)) {
         status += '（原文件也有相同规则，已保留原文）'
       }
-      results.push({ agent, status, path: state[agent] ? path : native.path })
+      results.push({ agent, status, path: state[agent] ? file.path : native.path })
       continue
     }
 
-    let status = old ? (old.body === base ? '已接入' : '有可应用的更新') : '未接入'
-    if (action === 'apply' || action === 'rollback') {
-      const body = action === 'apply' ? base : old?.previous
-      if (body === undefined) {
-        status = '没有可回滚的托管版本'
-      } else if (old?.body === body) {
-        status = '全局规则未变'
-      } else {
-        const { entry, change } = applyRule(path, before, old, body)
-        state[agent] = entry
-        changes.push(change)
-        if (action === 'rollback') {
-          delete state[agent].previous
-          status = '已回滚'
-        } else {
-          status = old ? '已更新全局规则' : '已应用全局规则'
-        }
-      }
+    const body = action === 'rollback' ? old?.previous : base
+    let status: string
+    if (action === 'uninstall') status = '已移除托管区'
+    else if (action === 'status') status = !old ? '未接入' : old.body === base ? '已接入' : '有可应用的更新'
+    else if (body === undefined) status = '没有可回滚的托管版本'
+    else if (body === old?.body) status = '全局规则未变'
+    else {
+      const { entry, change } = applyRule(file, old, body)
+      if (action === 'rollback') delete entry.previous
+      state[agent] = entry
+      changes.push(change)
+      status = action === 'rollback' ? '已回滚' : old ? '已更新全局规则' : '已应用全局规则'
     }
-    results.push({ agent, status, path })
+    results.push({ agent, status, path: file.path })
   }
 
   if (changes.length) {
@@ -108,14 +91,19 @@ function main(argv: string[], save: typeof saveRules) {
   save(changes, results)
 }
 
-export function setup(argv: string[], save = saveRules) {
+export function setup(action: string, args: string[] | undefined, save = saveRules) {
   try {
     process.umask(0o077)
-    main(argv, save)
+    if (action === '-h' || action === '--help') return console.log(help)
+    if (!args || !['status', 'apply', 'rollback', 'uninstall'].includes(action)) throw new Error(help)
+    main(action, args, save)
   } catch (error) {
     console.error('sc-stack:', error instanceof Error ? error.message : error)
     process.exitCode = 1
   }
 }
 
-if (import.meta.main) setup(process.argv.slice(2))
+if (import.meta.main) {
+  const [action = 'status', ...args] = process.argv.slice(2)
+  setup(action, parseAgents(args))
+}

@@ -34,33 +34,34 @@ function fixture(t: TestContext, customHome = false) {
 
   return {
     home, codex, agy, base,
+    readRules: () => [read(codex), read(agy)],
     cli: (...args: string[]) => run(true, ...args),
     fails: (...args: string[]) => run(false, ...args),
   }
 }
 
 test('自动检测两个 Agent，重复应用不叠加，更新后可回滚并卸载', t => {
-  const { codex, agy, base, cli } = fixture(t)
+  const { codex, agy, base, cli, readRules } = fixture(t)
   const local = '个人约定\r\n保留原换行'
   mkdirSync(dirname(codex))
   mkdirSync(dirname(agy))
   writeFileSync(codex, local)
   cli('apply')
   cli('status')
-  const initial = [read(codex), read(agy)]
+  const initial = readRules()
   assert.ok(initial[0].includes(local))
   for (const text of initial) assert.equal(text.split(first).length, 2)
   cli('apply')
-  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.deepEqual(readRules(), initial)
 
   writeFileSync(base, second + '\n')
   cli('apply')
-  for (const text of [read(codex), read(agy)]) {
+  for (const text of readRules()) {
     assert.ok(!text.includes(first))
     assert.equal(text.split(second).length, 2)
   }
   cli('rollback')
-  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.deepEqual(readRules(), initial)
   cli('uninstall')
   assert.equal(read(codex), local)
   assert.equal(existsSync(agy), false)
@@ -154,33 +155,40 @@ test('自动检测忽略 PATH 中的同名目录，识别已有配置目录和�
 })
 
 test('外部更新后仅 apply 刷新两端，规则管理不调用 npx', t => {
-  const { home, codex, agy, base, cli, fails } = fixture(t)
+  const { home, base, cli, fails, readRules } = fixture(t)
   mockCommand(home, 'npx', 'echo called > "$HOME/npx-called"')
   cli('apply', '--agents', 'codex', 'agy')
-  const initial = [read(codex), read(agy)]
+  const initial = readRules()
   writeFileSync(base, second)
   cli('status')
-  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.deepEqual(readRules(), initial)
   fails('update')
-  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.deepEqual(readRules(), initial)
   cli('apply')
-  for (const text of [read(codex), read(agy)]) {
+  for (const text of readRules()) {
     assert.ok(text.includes(second))
     assert.ok(!text.includes(first))
   }
   cli('rollback')
-  assert.deepEqual([read(codex), read(agy)], initial)
+  assert.deepEqual(readRules(), initial)
   assert.equal(read(base), second)
   assert.equal(existsSync(join(home, 'npx-called')), false)
 })
 
-test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规则', t => {
-  const { home, agy, cli } = fixture(t)
+function managedAgy(t: TestContext) {
+  const setup = fixture(t)
+  const { agy, cli } = setup
   const local = '用户原有规则'
   mkdirSync(dirname(agy))
   writeFileSync(agy, local)
   cli('apply', '--agents', 'agy')
-  assert.ok(read(agy).includes(first))
+  const managed = read(agy)
+  assert.ok(managed.includes(first))
+  return { ...setup, local, managed }
+}
+
+test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规则', t => {
+  const { home, agy, cli, local } = managedAgy(t)
   mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
   const plugins = [{ name: 'sc-stack', enabled: true, rules: ['AGENTS.md'], skills: ['sc-ops'] }]
   mockCommand(home, 'agy', `echo '${JSON.stringify(plugins)}'`)
@@ -191,13 +199,7 @@ test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规
 })
 
 test('agy 原生插件正文不一致时检查和应用均报冲突，一致后才清理托管区', t => {
-  const { home, agy, base, cli, fails } = fixture(t)
-  const local = '用户原有规则'
-  mkdirSync(dirname(agy))
-  writeFileSync(agy, local)
-  cli('apply', '--agents', 'agy')
-  const managed = read(agy)
-  assert.ok(managed.includes(first))
+  const { home, agy, base, cli, fails, local, managed } = managedAgy(t)
   const path = join(home, '.gemini/config/plugins/sc-stack')
   const rule = join(path, 'rules/AGENTS.md')
   mkdirSync(dirname(rule), { recursive: true })
@@ -257,12 +259,12 @@ test('卸载 agy 客户端后仍能清理规则', t => {
 })
 
 test('缺失 agy 客户端但残留插件目录时，status 和 apply 均可正常完成', t => {
-  const { home, codex, agy, cli } = fixture(t)
+  const { home, codex, cli, readRules } = fixture(t)
   mkdirSync(dirname(codex))
   mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
   cli('status')
   cli('apply')
-  for (const text of [read(codex), read(agy)]) {
+  for (const text of readRules()) {
     assert.equal(text.split(first).length, 2)
   }
   cli('status')

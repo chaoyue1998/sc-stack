@@ -3,16 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": {
-    "sc-stack": "cli.js"
-  },
+  "bin": "cli.js",
   "engines": {
     "node": ">=22.20.0"
   },
   "scripts": {
     "setup": "node skills/sc-setup/scripts/setup.ts",
     "test": "node --test tests/e2e/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

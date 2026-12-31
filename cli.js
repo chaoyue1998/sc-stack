@@ -18,12 +18,7 @@ function install(changes, results, { read, commit }) {
   mkdirSync(root, { recursive: true })
   const stage = mkdtempSync(join(root, '.sc-stack-'))
   let refreshed = 0
-  const moves = []
-  function move(from, to) {
-    renameSync(from, to)
-    moves.push([from, to])
-  }
-
+  const done = []
   try {
     const stagedLock = join(stage, '.agents/.skill-lock.json')
     if (before !== null) cpSync(lock, stagedLock)
@@ -33,24 +28,28 @@ function install(changes, results, { read, commit }) {
     })
     const after = read(stagedLock)
     if (!after) throw new Error('技能安装记录缺失')
-    const stagedSkills = join(stage, '.agents/skills')
+
+    const moves = []
     for (const name of names) {
-      if (!existsSync(join(stagedSkills, name, 'SKILL.md'))) throw new Error(`未安装技能 ${name}`)
-      const dir = join(root, name)
-      if (!existsSync(dir)) continue
-      accessSync(dir, constants.W_OK)
-      if (existsSync(join(dir, 'SKILL.md'))) refreshed++
-      else if (readdirSync(dir).length) throw new Error(`技能目录已被其他内容占用，请检查 ${dir}`)
-    }
-    for (const name of names) {
+      const source = join(stage, '.agents/skills', name)
       const target = join(root, name)
-      if (existsSync(target)) move(target, join(stage, name))
-      move(join(stagedSkills, name), target)
+      if (!existsSync(join(source, 'SKILL.md'))) throw new Error(`未安装技能 ${name}`)
+      if (existsSync(target)) {
+        accessSync(target, constants.W_OK)
+        if (existsSync(join(target, 'SKILL.md'))) refreshed++
+        else if (readdirSync(target).length) throw new Error(`技能目录已被其他内容占用，请检查 ${target}`)
+        moves.push([target, join(stage, name)])
+      }
+      moves.push([source, target])
+    }
+    for (const move of moves) {
+      renameSync(...move)
+      done.push(move)
     }
     commit([...changes, { path: lock, before, after }])
-    moves.length = 0
+    done.length = 0
   } finally {
-    for (const [from, to] of moves.reverse()) renameSync(to, from)
+    for (const [from, to] of done.reverse()) renameSync(to, from)
     rmSync(stage, { recursive: true, force: true })
   }
   const added = names.length - refreshed
@@ -67,16 +66,15 @@ const temp = mkdtempSync(join(tmpdir(), 'sc-stack-'))
 try {
   cpSync(join(import.meta.dirname, 'skills/sc-setup'), temp, { recursive: true })
   const rules = await import(pathToFileURL(join(temp, 'scripts/setup.ts')))
-  const args = process.argv.slice(2)
-  const [flag, ...agents] = args
-  if (args.length && (flag !== '--agents' || !agents.length || agents.some(name => !rules.names.includes(name)))) {
+  const agents = rules.parseAgents(process.argv.slice(2))
+  if (!agents) {
     console.log(`npx -y chaoyue1998/sc-stack [--agents <名称> ...]
 
 安装或更新全部技能，默认给检测到的工具应用全局规则。
 --agents  只限定全局规则的目标，可选 ${rules.names.join('、')}。`)
-    process.exitCode = ['-h', '--help'].includes(flag) ? 0 : 1
+    process.exitCode = ['-h', '--help'].includes(process.argv[2]) ? 0 : 1
   } else {
-    rules.setup(['apply', ...args], (changes, results) => install(changes, results, rules))
+    rules.setup('apply', agents, (changes, results) => install(changes, results, rules))
   }
 } finally {
   rmSync(temp, { recursive: true, force: true })

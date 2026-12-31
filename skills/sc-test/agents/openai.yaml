@@ -1,3 +1,3 @@
 interface:
   display_name: "SC Test"
-  short_description: "按需设计和执行黑盒验收、集成与回归测试，核验最终结果"
+  short_description: "设计并执行黑盒验收、集成和回归测试，核验可观察结果"

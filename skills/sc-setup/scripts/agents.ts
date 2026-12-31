@@ -28,9 +28,17 @@ export function detected(agent: Agent) {
 
 type Plugin = { name: string, enabled: boolean, rules?: string[], path?: string }
 
-export function pluginRules(agent: Agent, base: string) {
+export function checkRuleSource(agent: Agent, base: string) {
+  if (agent === 'codex') {
+    const override = join(agents.codex, 'AGENTS.override.md')
+    if (statSync(override, { throwIfNoEntry: false })?.isFile() && readFileSync(override, 'utf8').trim()) {
+      throw new Error(`Codex 全局规则被覆盖，请检查 ${override}`)
+    }
+    return
+  }
+
   const directory = join(agents.agy, 'config/plugins')
-  if (agent !== 'agy' || !existsSync(directory)) return
+  if (!existsSync(directory)) return
   let output: string
   try {
     output = execFileSync('agy', ['plugin', 'list', '--json'], { cwd: home, encoding: 'utf8', timeout: 10000 })

@@ -123,10 +123,7 @@ test('npx 从 node_modules 中的实际包目录安装技能和规则', t => {
 test('npx 遇到 Codex 覆盖规则时退出失败，保留已有技能和两端个人规则', t => {
   const { skills, codex, agy, install } = fixture(t)
   const override = join(dirname(codex.file), 'AGENTS.override.md')
-  const skill = join(skills, 'sc-test/SKILL.md')
-  const previous = '---\nname: sc-test\ndescription: 旧版测试技能\n---\n'
-  mkdirSync(dirname(skill), { recursive: true })
-  writeFileSync(skill, previous)
+  const { skill, previous } = existingSkill(skills, 'sc-test', '旧版测试技能')
   writeFileSync(override, '现有覆盖规则')
   assert.throws(() => install('--agents', 'codex', 'agy'),
     error => error instanceof Error && 'status' in error && Number(error.status) > 0)
@@ -136,9 +133,9 @@ test('npx 遇到 Codex 覆盖规则时退出失败，保留已有技能和两端
   for (const { file, personal } of [codex, agy]) assert.equal(readFileSync(file, 'utf8'), personal)
 })
 
-function existingSkill(skills: string, dir: string) {
+function existingSkill(skills: string, dir: string, description = '个人技能') {
   const skill = join(skills, dir, 'SKILL.md')
-  const previous = `---\nname: ${basename(dir)}\ndescription: 个人技能\n---\n`
+  const previous = `---\nname: ${basename(dir)}\ndescription: ${description}\n---\n`
   mkdirSync(dirname(skill), { recursive: true })
   writeFileSync(skill, previous)
   return { skill, previous }

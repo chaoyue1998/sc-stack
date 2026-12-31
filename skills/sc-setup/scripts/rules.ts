@@ -2,9 +2,8 @@ import { isUtf8 } from 'node:buffer'
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const start = '<!-- sc-stack:start -->'
-const end = '<!-- sc-stack:end -->'
-const section = (body: string) => `${start}\n${body}\n${end}\n`
+const marker = '<!-- sc-stack:'
+const section = (body: string) => `${marker}start -->\n${body}\n${marker}end -->\n`
 
 export type Entry = {
   path: string
@@ -29,39 +28,37 @@ export function inspectFile(path: string, entry?: Entry) {
   if (entry && entry.path !== path) throw new Error(`原配置位于 ${entry.path}，请先在原环境卸载`)
   const before = read(path)
   const text = before ?? ''
-  const block = entry ? section(entry.body) : ''
-  if (!text.includes(block) || text.replace(block, '').includes('<!-- sc-stack:')) {
+  const parts = entry ? text.split(section(entry.body)) : [text, '']
+  if (parts.length !== 2 || parts.join('').includes(marker)) {
     throw new Error(`托管区缺失、重复或被编辑，已停止操作 ${path}`)
   }
-  return before
+  return { path, before, prefix: parts[0], suffix: parts[1] }
 }
 
-export function applyRule(path: string, before: string | null, old: Entry | undefined, body: string) {
-  if (!body || body.includes('<!-- sc-stack:')) throw new Error('基础规则为空或含有保留标记')
-  if (old) {
-    const entry = { ...old, body, previous: old.body }
-    const after = before!.replace(section(old.body), () => section(body))
-    return { entry, change: { path, before, after } }
-  }
+type RuleFile = ReturnType<typeof inspectFile>
 
-  const text = before ?? ''
-  const same = text.trim() === body
-  if (!same && text.includes(body)) throw new Error(`文件中已嵌入相同的基础规则，请先检查 ${path}`)
-  const original = same || !text ? before : ''
-  const prefix = same ? '' : text
-  const separator = !prefix || /\r?\n\r?\n$/.test(prefix) ? '' : prefix.endsWith('\n') ? '\n' : '\n\n'
-  const entry = { path, body, original, separator }
-  const after = prefix + separator + section(body)
+export function applyRule({ path, before, prefix, suffix }: RuleFile, old: Entry | undefined, body: string) {
+  if (!body || body.includes(marker)) throw new Error('基础规则为空或含有保留标记')
+  let entry: Entry
+  if (old) {
+    entry = { ...old, body, previous: old.body }
+  } else {
+    if (prefix.trim() === body) prefix = ''
+    if (prefix.includes(body)) throw new Error(`文件中已嵌入相同的基础规则，请先检查 ${path}`)
+    const separator = !prefix || /\r?\n\r?\n$/.test(prefix) ? '' : prefix.endsWith('\n') ? '\n' : '\n\n'
+    entry = { path, body, original: prefix ? '' : before, separator }
+    prefix += separator
+  }
+  const after = prefix + section(body) + suffix
   return { entry, change: { path, before, after } }
 }
 
-export function removeRule(entry: Entry, before: string): Change {
-  let [prefix, suffix] = before.split(section(entry.body))
-  if (!suffix && entry.separator && prefix.endsWith(entry.separator)) {
-    prefix = prefix.slice(0, -entry.separator.length)
+export function removeRule({ path, before, prefix, suffix }: RuleFile, { separator, original }: Entry): Change {
+  if (!suffix && separator && prefix.endsWith(separator)) {
+    prefix = prefix.slice(0, -separator.length)
   }
-  const restored = prefix + (entry.original ?? '') + suffix
-  return { path: entry.path, before, after: restored || (entry.original === null ? null : '') }
+  const restored = prefix + (original ?? '') + suffix
+  return { path, before, after: restored || original }
 }
 
 function save(path: string, value: string | null) {
