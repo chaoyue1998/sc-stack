@@ -2,22 +2,19 @@
 
 大道至简，重剑无锋
 
-sc-stack 让你在不同 Agent 间复用同一套工程规则和技能。用 Skills CLI 安装和更新，由 Agent 根据任务选择技能。
-
 ## 安装
 
-需要 Node.js 22.20 或更高版本。运行以下命令，按提示选择要全局安装的技能和目标 Agent。
-
 ```sh
-npx skills add chaoyue1998/sc-stack -g
+npx skills add chaoyue1998/sc-stack -g --skill sc-setup sc-test
 ```
 
-- [sc-setup](skills/sc-setup/SKILL.md) 管理[全局基础规则](skills/sc-setup/references/base.md)，安装后按下方说明接入。
-- [pve](skills/pve/SKILL.md) 提供 PVE 宿主机操作规范，可独立安装。
+- [sc-setup](skills/sc-setup/SKILL.md) 管理[全局基础规则](skills/sc-setup/references/base.md)，保留核心理念、开发规范和按需验证的判断。
+- [sc-test](skills/sc-test/SKILL.md) 提供黑盒测试和验收规范。设计、编写或执行测试前加载，包括开发中途转入测试的情况。仅检查代码时无需加载。
+- [sc-ops](skills/sc-ops/SKILL.md) 适用于生产服务器、宿主机（含 PVE）、虚拟机和容器运维，可用 `npx skills add chaoyue1998/sc-stack -g --skill sc-ops` 独立安装。
 
 ### agy 原生插件
 
-Antigravity CLI 也支持直接安装整包。插件自带基础规则和 PVE Skill，无需执行 `apply`。
+Antigravity CLI 也支持直接安装整包。插件自带基础规则、`sc-test` 和 `sc-ops`，无需执行 `apply`。
 
 ```sh
 agy plugin install https://github.com/chaoyue1998/sc-stack
@@ -27,7 +24,9 @@ agy plugin install https://github.com/chaoyue1998/sc-stack
 
 ## 更新
 
-用 Skills CLI 更新本仓库中已全局安装的 Skills。
+从旧版升级时，先运行上方安装命令补齐 `sc-test`，再执行 `apply`。如果装过 `pve`，先安装更名后的 `sc-ops`，再用 `npx skills remove pve -g` 移除旧技能。
+
+后续用 Skills CLI 更新已全局安装的 Skills。
 
 ```sh
 npx skills update -g --source chaoyue1998/sc-stack -y

@@ -151,7 +151,7 @@ test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规
   cli('apply', '--agents', 'agy')
   assert.ok(read(agy).includes(first))
   mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
-  const plugins = [{ name: 'sc-stack', enabled: true, rules: ['AGENTS.md'], skills: ['pve'] }]
+  const plugins = [{ name: 'sc-stack', enabled: true, rules: ['AGENTS.md'], skills: ['sc-ops'] }]
   mockCommand(home, 'agy', `echo '${JSON.stringify(plugins)}'`)
   cli('apply', '--agents', 'agy')
   assert.equal(read(agy), local)
