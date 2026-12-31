@@ -196,3 +196,29 @@ test('卸载 agy 客户端后仍能清理规则', t => {
   assert.equal(existsSync(codex), false)
   assert.equal(existsSync(agy), false)
 })
+
+test('缺失 agy 客户端但残留插件目录时，status 和 apply 均可正常完成', t => {
+  const { home, codex, agy, cli } = fixture(t)
+  mkdirSync(dirname(codex))
+  mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
+  cli('status')
+  cli('apply')
+  for (const text of [read(codex), read(agy)]) {
+    assert.equal(text.split(first).length, 2)
+  }
+  cli('status')
+})
+
+test('保留内容与托管区之间保持单个空行分隔，卸载后逐字节还原', t => {
+  for (const original of ['个人约定\n', '个人约定\n\n']) {
+    const { codex, cli } = fixture(t)
+    mkdirSync(dirname(codex))
+    writeFileSync(codex, original)
+    cli('apply', '--agents', 'codex')
+    const applied = read(codex)
+    assert.match(applied, /^个人约定\n\n[^\r\n]/)
+    assert.equal(applied.split(first).length, 2)
+    cli('uninstall')
+    assert.equal(read(codex), original)
+  }
+})

@@ -29,7 +29,13 @@ type Plugin = { name: string, enabled: boolean, rules?: string[] }
 
 export function hasPluginRules(agent: Agent) {
   if (agent !== 'agy' || !existsSync(join(agents.agy, 'config/plugins'))) return false
-  const output = execFileSync('agy', ['plugin', 'list', '--json'], { cwd: home, encoding: 'utf8', timeout: 10000 })
+  let output: string
+  try {
+    output = execFileSync('agy', ['plugin', 'list', '--json'], { cwd: home, encoding: 'utf8', timeout: 10000 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return false
+    throw error
+  }
   const plugins: Plugin[] = JSON.parse(output)
   return plugins.some(p => p.name === 'sc-stack' && p.enabled && p.rules?.includes('AGENTS.md'))
 }

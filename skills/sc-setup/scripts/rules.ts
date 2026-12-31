@@ -49,7 +49,7 @@ export function applyRule(path: string, before: string | null, old: Entry | unde
   if (!same && text.includes(body)) throw new Error(`文件中已嵌入相同的基础规则，请先检查 ${path}`)
   const original = same || !text ? before : ''
   const prefix = same ? '' : text
-  const separator = prefix && !prefix.endsWith('\n') ? '\n\n' : ''
+  const separator = !prefix || /\r?\n\r?\n$/.test(prefix) ? '' : prefix.endsWith('\n') ? '\n' : '\n\n'
   const entry = { path, body, original, separator }
   const after = prefix + separator + section(body)
   return { entry, change: { path, before, after } }

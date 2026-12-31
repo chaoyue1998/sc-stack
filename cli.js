@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { names } from './skills/sc-setup/scripts/agents.ts'
 
 function run(script, ...args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: import.meta.dirname, stdio: 'inherit' })
@@ -12,8 +13,8 @@ function run(script, ...args) {
 
 const args = process.argv.slice(2)
 const [flag, ...agents] = args
-if (args.length && (flag !== '--agents' || !agents.length || agents.some(name => !['codex', 'agy'].includes(name)))) {
-  console.log('用法：npx -y chaoyue1998/sc-stack [--agents codex agy]')
+if (args.length && (flag !== '--agents' || !agents.length || agents.some(name => !names.includes(name)))) {
+  console.log(`用法：npx -y chaoyue1998/sc-stack [--agents ${names.join(' ')}]`)
   process.exit(['-h', '--help'].includes(flag) ? 0 : 1)
 }
 

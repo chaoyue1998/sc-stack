@@ -3,5 +3,5 @@
   "name": "sc-stack",
   "repository": "https://github.com/chaoyue1998/sc-stack",
   "version": "0.1.0",
-  "description": "Reusable engineering rules and skills for AI coding agents."
+  "description": "一套给 AI 编程助手使用的工程原则与技能。"
 }
