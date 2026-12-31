@@ -33,18 +33,20 @@ test('npx 全局安装技能和开发规则，重复执行补回缺失技能并�
       timeout: 30_000,
     })
 
-    const files = ['sc-setup', 'sc-test', 'sc-ops', 'sc-review', 'sc-agent'].map((name) => {
+    const files = ['sc-setup', 'sc-test', 'sc-ops', 'sc-review', 'sc-agent', 'sc-perf'].map((name) => {
       const content = readFileSync(join(skills, name, 'SKILL.md'), 'utf8')
       assert.match(content, new RegExp(`^name: +['"]?${name}['"]? *$`, 'm'))
       return content
     })
+    const evaluation = readFileSync(join(skills, 'sc-agent', 'references', 'evaluation.md'), 'utf8')
+    assert.ok(evaluation.trim())
     const rules = configs.map(({ file, personal }) => {
       const content = readFileSync(file, 'utf8')
       assert.ok(content.includes(personal), file)
       assert.match(content, /\bsc-test\b/)
       return content
     })
-    return { files, rules }
+    return { files, evaluation, rules }
   }
 
   const first = install()

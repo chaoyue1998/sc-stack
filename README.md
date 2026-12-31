@@ -22,5 +22,6 @@ npx -y chaoyue1998/sc-stack
 - [sc-review](skills/sc-review/SKILL.md) 审查暂存区、提交和 PR，评估改动收益与回归风险。
 - [sc-agent](skills/sc-agent/SKILL.md) 用于开发和优化 AI Agent 的提示词、上下文、工具调用与任务评测。
 - [sc-test](skills/sc-test/SKILL.md) 用于黑盒验收、集成测试和回归测试。
+- [sc-perf](skills/sc-perf/SKILL.md) 定位性能瓶颈，通过基准测试验证优化收益。
 - [sc-ops](skills/sc-ops/SKILL.md) 用于生产服务器、宿主机（含 PVE）、虚拟机和容器的运维。
 

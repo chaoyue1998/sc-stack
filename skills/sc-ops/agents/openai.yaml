@@ -1,3 +1,3 @@
 interface:
   display_name: "SC Ops"
-  short_description: "服务器、虚拟机和容器运维时，未经同意不额外保存辅助文件"
+  short_description: "核对服务器、虚拟机和容器状态，避免重复变更并验证实际效果"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "SC Perf"
+  short_description: "定位性能瓶颈，用可重复的基准测试验证优化对实际使用的收益"
