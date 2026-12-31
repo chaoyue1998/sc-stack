@@ -3,5 +3,5 @@
   "name": "sc-stack",
   "repository": "https://github.com/chaoyue1998/sc-stack",
   "version": "0.1.0",
-  "description": "Shared structure for Codex and Antigravity skills, rules and device profiles."
+  "description": "Reusable engineering rules and skills for AI coding agents."
 }

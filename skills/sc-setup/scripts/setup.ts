@@ -3,7 +3,9 @@ import { isAbsolute, join } from 'node:path'
 import { agents, detected, hasPluginRules, names, type Agent } from './agents.ts'
 import { applyRule, commit, inspectFile, read, removeRule, type Change, type Entry } from './rules.ts'
 
-const help = `node setup.ts <操作> [--agents codex agy]
+const help = `node setup.ts <操作> [--agents <名称> ...]
+
+可选目标  ${names.join('、')}
 
   status     查看基础规则的接入状态
   apply      接入或刷新基础规则
@@ -33,7 +35,7 @@ function main() {
   })
   if (!selected.length) {
     if (managedOnly) return console.log('没有已托管的规则。')
-    throw new Error('未检测到 Agent，请用 --agents 指定 codex 或 agy')
+    throw new Error(`未检测到 Agent，请用 --agents 指定 ${names.join(' 或 ')}`)
   }
   const base = managedOnly ? '' : read(baseFile)?.trim()
   if (base === undefined) throw new Error(`找不到基础规则 ${baseFile}`)
