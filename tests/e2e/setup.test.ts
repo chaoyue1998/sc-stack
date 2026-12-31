@@ -29,6 +29,7 @@ function fixture(t: TestContext, customHome = false) {
     assert.ifError(result.error)
     assert.equal(result.signal, null)
     assert.equal(result.status === 0, ok, [args.join(' '), result.stdout, result.stderr].join('\n'))
+    return result.stdout
   }
 
   return {
@@ -211,9 +212,10 @@ test('agy 原生插件正文不一致时检查和应用均报冲突，一致后�
   }
   writeFileSync(rule, second)
   cli('apply', '--agents', 'agy')
-  cli('status', '--agents', 'agy')
+  const status = cli('status', '--agents', 'agy')
   assert.equal(read(agy), local)
   assert.equal(read(rule), second)
+  assert.equal(status, `agy  全局规则由插件加载  ${rule}\n`)
 })
 
 test('已有完整基础正文时不重复注入，卸载还原原文', t => {

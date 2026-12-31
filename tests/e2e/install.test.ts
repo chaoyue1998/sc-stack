@@ -37,8 +37,9 @@ function fixture(t: TestContext, packaged = false) {
   const skills = join(home, '.agents', 'skills')
   const configHome = join(home, '.config')
   function install(...args: string[]) {
-    execFileSync('npx', ['-y', '.', ...args], {
+    const stdout = execFileSync('npx', ['-y', '.', ...args], {
       cwd,
+      encoding: 'utf8',
       env: {
         PATH: process.env.PATH,
         HOME: home,
@@ -58,6 +59,7 @@ function fixture(t: TestContext, packaged = false) {
     for (const { path, content } of files) {
       assert.deepEqual(readFileSync(join(skills, path)), content, path)
     }
+    return stdout
   }
 
   return { configHome, skills, codex: config('.codex'), agy: config('.gemini'), install }
@@ -84,6 +86,31 @@ test('npx --agents codex 仅更新 Codex 规则，保留 Antigravity 规则原�
   install('--agents', 'codex')
   applied(codex)
   assert.equal(readFileSync(agy.file, 'utf8'), agy.personal)
+})
+
+test('npx 首次安装和仅刷新 Codex 时分别显示技能和规则结果', t => {
+  const { codex, agy, install } = fixture(t)
+  const initial = install()
+  const rules = [applied(codex), applied(agy)]
+  const refresh = install('--agents', 'codex')
+  assert.deepEqual([applied(codex), applied(agy)], rules)
+  assert.deepEqual({ initial, refresh }, {
+    initial: `sc-stack
+
+  技能   已安装 ${names.length} 个
+  Codex  已应用全局规则
+  agy    已应用全局规则
+
+开启新会话后生效。
+`,
+    refresh: `sc-stack
+
+  技能   已刷新 ${names.length} 个
+  Codex  全局规则未变
+
+开启新会话后生效。
+`,
+  })
 })
 
 test('npx 从 node_modules 中的实际包目录安装技能和规则', t => {

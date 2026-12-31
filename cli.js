@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-function install(changes, { read, commit }) {
+function install(changes, results, { read, commit }) {
   const agents = join(homedir(), '.agents')
   const root = join(agents, 'skills')
   const stateHome = process.env.XDG_STATE_HOME
@@ -17,6 +17,7 @@ function install(changes, { read, commit }) {
 
   mkdirSync(root, { recursive: true })
   const stage = mkdtempSync(join(root, '.sc-stack-'))
+  let refreshed = 0
   const moves = []
   function move(from, to) {
     renameSync(from, to)
@@ -38,9 +39,8 @@ function install(changes, { read, commit }) {
       const dir = join(root, name)
       if (!existsSync(dir)) continue
       accessSync(dir, constants.W_OK)
-      if (!existsSync(join(dir, 'SKILL.md')) && readdirSync(dir).length) {
-        throw new Error(`技能目录已被其他内容占用，请检查 ${dir}`)
-      }
+      if (existsSync(join(dir, 'SKILL.md'))) refreshed++
+      else if (readdirSync(dir).length) throw new Error(`技能目录已被其他内容占用，请检查 ${dir}`)
     }
     for (const name of names) {
       const target = join(root, name)
@@ -53,7 +53,14 @@ function install(changes, { read, commit }) {
     for (const [from, to] of moves.reverse()) renameSync(to, from)
     rmSync(stage, { recursive: true, force: true })
   }
-  console.log(`已安装 ${names.length} 个技能。`)
+  const added = names.length - refreshed
+  const summary = [added && `已安装 ${added} 个`, refreshed && `已刷新 ${refreshed} 个`].filter(Boolean).join('，')
+  console.log(`sc-stack\n\n  技能   ${summary}`)
+  for (const { agent, status } of results) {
+    const label = agent === 'codex' ? 'Codex' : agent
+    console.log(`  ${label.padEnd(5)}  ${status}`)
+  }
+  console.log('\n开启新会话后生效。')
 }
 
 const temp = mkdtempSync(join(tmpdir(), 'sc-stack-'))
@@ -63,10 +70,13 @@ try {
   const args = process.argv.slice(2)
   const [flag, ...agents] = args
   if (args.length && (flag !== '--agents' || !agents.length || agents.some(name => !rules.names.includes(name)))) {
-    console.log(`用法：npx -y chaoyue1998/sc-stack [--agents ${rules.names.join(' ')}]`)
+    console.log(`npx -y chaoyue1998/sc-stack [--agents <名称> ...]
+
+安装或更新全部技能，默认给检测到的工具应用全局规则。
+--agents  只限定全局规则的目标，可选 ${rules.names.join('、')}。`)
     process.exitCode = ['-h', '--help'].includes(flag) ? 0 : 1
   } else {
-    rules.setup(['apply', ...args], changes => install(changes, rules))
+    rules.setup(['apply', ...args], (changes, results) => install(changes, results, rules))
   }
 } finally {
   rmSync(temp, { recursive: true, force: true })
