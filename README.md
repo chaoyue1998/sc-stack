@@ -6,6 +6,8 @@
 
 启用 agy 原生插件后，基础规则随插件加载。用 Skills CLI 安装时，`sc-setup` 会附带这份规则供查阅。安装不会改写现有全局配置，跨设备自动同步尚未实现。
 
+[PVE 宿主机规则](skills/pve/SKILL.md) 作为独立的 `pve` Skill 按需加载，适用于宿主机运维及通过 PVE 管理虚拟机和 LXC 容器的任务。
+
 ## 目录
 
 ```text
@@ -13,6 +15,8 @@ sc-stack/
 ├── plugin.json                    agy 原生插件清单
 ├── rules/AGENTS.md                指向同一份 base.md
 └── skills/
+    ├── pve/
+    │   └── SKILL.md               PVE 宿主机规则
     └── sc-setup/
         ├── SKILL.md               标准 Skill 入口
         ├── agents/openai.yaml     Codex 展示信息
@@ -41,7 +45,7 @@ sc-stack/
 
 ## 分发和检查
 
-两种入口共用同一份 Skill，按需选择一种。
+两种入口共用同一组 Skills，按需选择一种。
 
 **Codex 和 Antigravity CLI 共用**，通过 Skills CLI 全局安装。
 
