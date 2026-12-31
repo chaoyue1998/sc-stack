@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+
+const first = '示例规则 A'
+const second = '示例规则 B'
+const read = (file: string) => readFileSync(file, 'utf8')
+
+function fixture(t: TestContext, customHome = false) {
+  const home = mkdtempSync(join(tmpdir(), 'sc stack '))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const skill = join(home, '.agents/skills/sc-setup')
+  cpSync(join(import.meta.dirname, '../../skills/sc-setup'), skill, { recursive: true, dereference: true })
+  const base = join(skill, 'references/base.md')
+  writeFileSync(base, first + '\n')
+  const codexHome = join(home, customHome ? 'custom codex' : '.codex')
+  const codex = join(codexHome, 'AGENTS.md')
+  const agy = join(home, '.gemini/AGENTS.md')
+  const env: NodeJS.ProcessEnv = { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), PATH: join(home, 'bin') }
+  if (customHome) env.CODEX_HOME = codexHome
+
+  function run(ok: boolean, ...args: string[]) {
+    const result = spawnSync(process.execPath, [join(skill, 'scripts/setup.ts'), ...args], {
+      cwd: home, env, encoding: 'utf8', timeout: 15000,
+    })
+    assert.ifError(result.error)
+    assert.equal(result.signal, null)
+    assert.equal(result.status === 0, ok, [args.join(' '), result.stdout, result.stderr].join('\n'))
+  }
+
+  return {
+    home, codex, agy, base,
+    cli: (...args: string[]) => run(true, ...args),
+    fails: (...args: string[]) => run(false, ...args),
+  }
+}
+
+test('自动检测两个 Agent，重复应用不叠加，更新后可回滚并卸载', t => {
+  const { codex, agy, base, cli } = fixture(t)
+  const local = '个人约定\r\n保留原换行'
+  mkdirSync(dirname(codex))
+  mkdirSync(dirname(agy))
+  writeFileSync(codex, local)
+  cli('apply')
+  cli('status')
+  const initial = [read(codex), read(agy)]
+  assert.ok(initial[0].includes(local))
+  for (const text of initial) assert.equal(text.split(first).length, 2)
+  cli('apply')
+  assert.deepEqual([read(codex), read(agy)], initial)
+
+  writeFileSync(base, second + '\n')
+  cli('apply')
+  for (const text of [read(codex), read(agy)]) {
+    assert.ok(!text.includes(first))
+    assert.equal(text.split(second).length, 2)
+  }
+  cli('rollback')
+  assert.deepEqual([read(codex), read(agy)], initial)
+  cli('uninstall')
+  assert.equal(read(codex), local)
+  assert.equal(existsSync(agy), false)
+})
+
+test('指定单个 Agent 时尊重 CODEX_HOME，卸载后还原原有空文件', t => {
+  const { home, codex, agy, cli } = fixture(t, true)
+  mkdirSync(dirname(codex))
+  mkdirSync(dirname(agy))
+  writeFileSync(codex, '')
+  cli('apply', '--agents', 'codex')
+  assert.ok(read(codex).includes(first))
+  assert.equal(existsSync(join(home, '.codex/AGENTS.md')), false)
+  assert.equal(existsSync(agy), false)
+  cli('uninstall')
+  assert.equal(read(codex), '')
+})
+
+test('保留用户在托管区外追加的内容', t => {
+  const { codex, base, cli } = fixture(t)
+  cli('apply', '--agents', 'codex')
+  const extra = '用户后来补充的内容'
+  writeFileSync(codex, read(codex) + '\n' + extra)
+  writeFileSync(base, second)
+  cli('apply')
+  assert.ok(read(codex).includes(extra))
+  assert.ok(read(codex).includes(second))
+  cli('uninstall')
+  assert.ok(read(codex).includes(extra))
+  assert.ok(!read(codex).includes(second))
+})
+
+test('一个 Agent 的托管正文被改动时，检查、更新及卸载均报冲突并保留两端内容', t => {
+  const { codex, agy, base, cli, fails } = fixture(t)
+  cli('apply', '--agents', 'codex', 'agy')
+  const before = read(codex)
+  const edited = read(agy).replace(first, '手工修改')
+  assert.ok(edited.includes('手工修改'))
+  writeFileSync(agy, edited)
+  writeFileSync(base, second)
+  for (const action of ['status', 'apply', 'uninstall']) {
+    fails(action)
+    assert.equal(read(codex), before)
+    assert.equal(read(agy), edited)
+  }
+})
+
+test('Codex 全局覆盖文件生效时不写入无效的默认规则', t => {
+  const { codex, fails } = fixture(t)
+  const override = join(dirname(codex), 'AGENTS.override.md')
+  mkdirSync(dirname(codex))
+  writeFileSync(override, '现有覆盖规则')
+  fails('apply', '--agents', 'codex')
+  assert.equal(read(override), '现有覆盖规则')
+  assert.equal(existsSync(codex), false)
+})
+
+function mockCommand(home: string, name: string, body: string) {
+  mkdirSync(join(home, 'bin'), { recursive: true })
+  writeFileSync(join(home, 'bin', name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 })
+}
+
+test('update 拉取后直接刷新两端，拉取失败时保留生效内容', t => {
+  const { home, codex, agy, cli, fails } = fixture(t)
+  cli('apply', '--agents', 'codex', 'agy')
+  const install = `echo "${second}" > "$HOME/.agents/skills/sc-setup/references/base.md"`
+  mockCommand(home, 'npx', install)
+  cli('update')
+  const updated = [read(codex), read(agy)]
+  for (const text of updated) {
+    assert.ok(text.includes(second))
+    assert.ok(!text.includes(first))
+  }
+  mockCommand(home, 'npx', install.replace(second, '未完成的更新') + '\nexit 1')
+  fails('update')
+  assert.deepEqual([read(codex), read(agy)], updated)
+})
+
+test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规则', t => {
+  const { home, agy, cli } = fixture(t)
+  const local = '用户原有规则'
+  mkdirSync(dirname(agy))
+  writeFileSync(agy, local)
+  cli('apply', '--agents', 'agy')
+  assert.ok(read(agy).includes(first))
+  mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
+  const plugins = [{ name: 'sc-stack', enabled: true, rules: ['AGENTS.md'], skills: ['pve'] }]
+  mockCommand(home, 'agy', `echo '${JSON.stringify(plugins)}'`)
+  cli('apply', '--agents', 'agy')
+  assert.equal(read(agy), local)
+  cli('apply', '--agents', 'agy')
+  assert.equal(read(agy), local)
+})
+
+test('已有完整基础正文时不重复注入，卸载还原原文', t => {
+  const { base, codex, cli } = fixture(t)
+  const original = read(base)
+  mkdirSync(dirname(codex))
+  writeFileSync(codex, original)
+  cli('apply', '--agents', 'codex')
+  assert.equal(read(codex).split(first).length, 2)
+  cli('uninstall')
+  assert.equal(read(codex), original)
+})
+
+test('仅更新 Skill 不会接入新目标或重新启用已卸载的规则', t => {
+  const { home, codex, agy, base, cli } = fixture(t)
+  mkdirSync(dirname(codex))
+  mkdirSync(dirname(agy))
+  mockCommand(home, 'npx', `echo "${second}" > "$HOME/.agents/skills/sc-setup/references/base.md"`)
+  cli('update')
+  assert.equal(read(base).trim(), second)
+  assert.equal(existsSync(codex), false)
+  assert.equal(existsSync(agy), false)
+  cli('apply', '--agents', 'codex')
+  cli('uninstall')
+  cli('update')
+  assert.equal(existsSync(codex), false)
+  assert.equal(existsSync(agy), false)
+})
+
+test('卸载 agy 客户端后仍能清理规则', t => {
+  const { home, codex, agy, cli } = fixture(t)
+  cli('apply', '--agents', 'codex', 'agy')
+  mkdirSync(join(home, '.gemini/config/plugins'), { recursive: true })
+  cli('uninstall')
+  assert.equal(existsSync(codex), false)
+  assert.equal(existsSync(agy), false)
+})

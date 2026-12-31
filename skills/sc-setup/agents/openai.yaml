@@ -1,3 +1,3 @@
 interface:
   display_name: "SC Stack"
-  short_description: "了解 SC Stack 的规则分层、设备档案和 Agent 目录"
+  short_description: "管理 Codex 和 Antigravity CLI 的全局开发规则"

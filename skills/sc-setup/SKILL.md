@@ -1,13 +1,16 @@
 ---
 name: sc-setup
-description: 在用户询问如何组织 SC Stack 的个人规则、设备档案或适配 Codex 和 Antigravity CLI 时，说明配置结构及各自的作用域。
+description: 为 Codex 或 Antigravity CLI 接入、检查、更新、回滚或移除 sc-stack 基础规则。仅在用户管理 sc-stack 时使用。
 ---
 
 # SC Stack
 
-当前为架构预览。根据 [配置类型](scripts/stack.ts) 和 [Agent 路径](scripts/agents.ts) 解释配置归属。
+在本 Skill 目录下用 Node.js 22.20 或更高版本运行 `node scripts/setup.ts <操作>`。从其他目录调用时使用脚本的绝对路径。
 
-- `always` 和 `manual` 保存常驻、手动规则的名称列表。`auto` 按名称保存触发描述。正文约定放在个人仓库的 `rules/<名称>.md`。
-- `devices` 按目标设备名称保存别名列表，档案放在 `devices/<名称>.md`。区分运行 Agent 的电脑和实际操作的目标设备。
-- `Profile` 选择本机需要的规则、设备与 Skills。共用的公开规则入口为 [base.md](references/base.md)。
-- 个人仓库与公开包分离。当前版本只提供结构说明，尚无写入全局配置或跨设备同步的命令。
+- 查看接入情况时用 `status`。它分别报告基础规则和可选的 PVE Skill。
+- 用户要初始化或应用[基础规则](references/base.md)时用 `apply`。首次默认检测本机 Codex 和 agy。只配置一个工具时加 `--agents codex` 或 `--agents agy`。
+- 用户要求从 GitHub 更新时，全局 Skills CLI 安装可用 `update`。它仅更新本仓库已安装的 Skills，然后重新应用规则。本地开发版更新后运行 `apply`。
+- 用户要恢复上一版规则正文时用 `rollback`。要移除托管区时用 `uninstall`，保留用户原文。两者都不会卸载 Skill 或更改原生插件。
+- 完成后用 `status` 核对结果，提示用户开启新会话。发生冲突时告知具体路径，保留用户改动。
+
+agy 已启用 sc-stack 原生插件时，由插件提供基础规则。PVE 需要单独选择安装或由原生插件提供。

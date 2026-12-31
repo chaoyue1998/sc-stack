@@ -7,6 +7,8 @@
     "node": ">=22.20.0"
   },
   "scripts": {
+    "setup": "node skills/sc-setup/scripts/setup.ts",
+    "test": "node --test tests/e2e/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
