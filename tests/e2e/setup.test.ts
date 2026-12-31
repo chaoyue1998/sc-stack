@@ -78,6 +78,22 @@ test('指定单个 Agent 时尊重 CODEX_HOME，卸载后还原原有空文件',
   assert.equal(read(codex), '')
 })
 
+test('连续回滚停留在上一版，仍可重新应用新版', t => {
+  const { codex, base, cli } = fixture(t)
+  cli('apply', '--agents', 'codex')
+  const initial = read(codex)
+  writeFileSync(base, second)
+  cli('apply')
+  const updated = read(codex)
+  assert.ok(updated.includes(second))
+  cli('rollback')
+  assert.equal(read(codex), initial)
+  cli('rollback')
+  assert.equal(read(codex), initial)
+  cli('apply')
+  assert.equal(read(codex), updated)
+})
+
 test('保留用户在托管区外追加的内容', t => {
   const { codex, base, cli } = fixture(t)
   cli('apply', '--agents', 'codex')
@@ -122,6 +138,20 @@ function mockCommand(home: string, name: string, body: string) {
   writeFileSync(join(home, 'bin', name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 })
 }
 
+test('自动检测忽略 PATH 中的同名目录，识别已有配置目录和可执行文件', t => {
+  const { home, codex, agy, cli } = fixture(t)
+  const directory = join(home, 'bin/codex')
+  mkdirSync(directory, { recursive: true })
+  mkdirSync(dirname(agy))
+  cli('apply')
+  assert.equal(existsSync(codex), false)
+  assert.ok(read(agy).includes(first))
+  rmSync(directory, { recursive: true })
+  mockCommand(home, 'codex', 'exit 0')
+  cli('apply')
+  assert.ok(read(codex).includes(first))
+})
+
 test('外部更新后仅 apply 刷新两端，规则管理不调用 npx', t => {
   const { home, codex, agy, base, cli, fails } = fixture(t)
   mockCommand(home, 'npx', 'echo called > "$HOME/npx-called"')
@@ -157,6 +187,33 @@ test('启用 agy 原生插件后移除旧托管区，不再重复写入基础规
   assert.equal(read(agy), local)
   cli('apply', '--agents', 'agy')
   assert.equal(read(agy), local)
+})
+
+test('agy 原生插件正文不一致时检查和应用均报冲突，一致后才清理托管区', t => {
+  const { home, agy, base, cli, fails } = fixture(t)
+  const local = '用户原有规则'
+  mkdirSync(dirname(agy))
+  writeFileSync(agy, local)
+  cli('apply', '--agents', 'agy')
+  const managed = read(agy)
+  assert.ok(managed.includes(first))
+  const path = join(home, '.gemini/config/plugins/sc-stack')
+  const rule = join(path, 'rules/AGENTS.md')
+  mkdirSync(dirname(rule), { recursive: true })
+  writeFileSync(rule, first)
+  const plugins = [{ name: 'sc-stack', enabled: true, rules: ['AGENTS.md'], path }]
+  mockCommand(home, 'agy', `echo '${JSON.stringify(plugins)}'`)
+  writeFileSync(base, second)
+  for (const action of ['status', 'apply']) {
+    fails(action, '--agents', 'agy')
+    assert.equal(read(agy), managed)
+    assert.equal(read(rule), first)
+  }
+  writeFileSync(rule, second)
+  cli('apply', '--agents', 'agy')
+  cli('status', '--agents', 'agy')
+  assert.equal(read(agy), local)
+  assert.equal(read(rule), second)
 })
 
 test('已有完整基础正文时不重复注入，卸载还原原文', t => {

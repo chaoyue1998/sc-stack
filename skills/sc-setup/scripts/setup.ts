@@ -3,6 +3,8 @@ import { isAbsolute, join } from 'node:path'
 import { agents, detected, hasPluginRules, names, type Agent } from './agents.ts'
 import { applyRule, commit, inspectFile, read, removeRule, type Change, type Entry } from './rules.ts'
 
+export { names, read, commit }
+
 const help = `node setup.ts <操作> [--agents <名称> ...]
 
 可选目标  ${names.join('、')}
@@ -17,8 +19,8 @@ const stateFile = join(config, 'sc-stack/state.json')
 const baseFile = join(import.meta.dirname, '../references/base.md')
 type State = Partial<Record<Agent, Entry>>
 
-function main() {
-  const [action = 'status', flag, ...args] = process.argv.slice(2)
+function main(argv: string[], save: typeof commit) {
+  const [action = 'status', flag, ...args] = argv
   if (action === '-h' || action === '--help') return console.log(help)
   if (!['status', 'apply', 'rollback', 'uninstall'].includes(action)
     || (flag !== undefined && (flag !== '--agents' || !args.length))
@@ -56,7 +58,7 @@ function main() {
     }
     const override = join(directory, 'AGENTS.override.md')
     if (agent === 'codex' && read(override)?.trim()) throw new Error(`Codex 全局规则被覆盖，请检查 ${override}`)
-    const native = hasPluginRules(agent)
+    const native = hasPluginRules(agent, base)
     let status = old ? (old.body === base ? '已接入' : '有可应用的更新') : '未接入'
 
     if (action === 'apply' && native && old) {
@@ -72,6 +74,7 @@ function main() {
       } else if (old?.body !== body) {
         const { entry, change } = applyRule(path, before, old, body)
         state[agent] = entry
+        if (action === 'rollback') delete state[agent].previous
         changes.push(change)
         status = action === 'apply' ? '已应用' : '已回滚'
       }
@@ -85,16 +88,20 @@ function main() {
   if (changes.length) {
     const after = Object.keys(state).length ? JSON.stringify(state, null, 2) + '\n' : null
     changes.push({ path: stateFile, before: original, after })
-    commit(changes)
   }
+  save(changes)
   console.log(messages.join('\n'))
   if (changes.length) console.log('请在新会话中使用变更。')
 }
 
-try {
-  process.umask(0o077)
-  main()
-} catch (error) {
-  console.error('sc-stack:', error instanceof Error ? error.message : error)
-  process.exitCode = 1
+export function setup(argv: string[], save = commit) {
+  try {
+    process.umask(0o077)
+    main(argv, save)
+  } catch (error) {
+    console.error('sc-stack:', error instanceof Error ? error.message : error)
+    process.exitCode = 1
+  }
 }
+
+if (import.meta.main) setup(process.argv.slice(2))

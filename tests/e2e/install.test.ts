@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 
 const root = join(import.meta.dirname, '../..')
@@ -15,9 +15,16 @@ const files = readdirSync(source, { recursive: true, encoding: 'utf8' })
   .map(path => ({ path, content: readFileSync(join(source, path)) }))
 const base = readFileSync(join(source, 'sc-setup/references/base.md'), 'utf8').trimEnd()
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, packaged = false) {
   const home = mkdtempSync(join(tmpdir(), 'sc-stack-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
+  const cwd = packaged ? join(home, 'npm/node_modules/sc-stack') : root
+  if (packaged) {
+    for (const path of ['package.json', 'cli.js', 'skills']) {
+      cpSync(join(root, path), join(cwd, path), { recursive: true })
+    }
+    symlinkSync(join(root, 'node_modules'), join(home, 'node_modules'), 'dir')
+  }
 
   function config(dir: string) {
     const file = join(home, dir, 'AGENTS.md')
@@ -28,13 +35,14 @@ function fixture(t: TestContext) {
   }
 
   const skills = join(home, '.agents', 'skills')
+  const configHome = join(home, '.config')
   function install(...args: string[]) {
     execFileSync('npx', ['-y', '.', ...args], {
-      cwd: root,
+      cwd,
       env: {
         PATH: process.env.PATH,
         HOME: home,
-        XDG_CONFIG_HOME: join(home, '.config'),
+        XDG_CONFIG_HOME: configHome,
         CODEX_HOME: join(home, '.codex'),
         DISABLE_TELEMETRY: '1',
         npm_config_cache: join(home, '.npm'),
@@ -52,7 +60,7 @@ function fixture(t: TestContext) {
     }
   }
 
-  return { skills, codex: config('.codex'), agy: config('.gemini'), install }
+  return { configHome, skills, codex: config('.codex'), agy: config('.gemini'), install }
 }
 
 function applied({ file, personal }: { file: string, personal: string }) {
@@ -76,4 +84,74 @@ test('npx --agents codex 仅更新 Codex 规则，保留 Antigravity 规则原�
   install('--agents', 'codex')
   applied(codex)
   assert.equal(readFileSync(agy.file, 'utf8'), agy.personal)
+})
+
+test('npx 从 node_modules 中的实际包目录安装技能和规则', t => {
+  const { codex, agy, install } = fixture(t, true)
+  install()
+  applied(codex)
+  applied(agy)
+})
+
+test('npx 遇到 Codex 覆盖规则时退出失败，保留已有技能和两端个人规则', t => {
+  const { skills, codex, agy, install } = fixture(t)
+  const override = join(dirname(codex.file), 'AGENTS.override.md')
+  const skill = join(skills, 'sc-test/SKILL.md')
+  const previous = '---\nname: sc-test\ndescription: 旧版测试技能\n---\n'
+  mkdirSync(dirname(skill), { recursive: true })
+  writeFileSync(skill, previous)
+  writeFileSync(override, '现有覆盖规则')
+  assert.throws(() => install('--agents', 'codex', 'agy'),
+    error => error instanceof Error && 'status' in error && Number(error.status) > 0)
+  assert.equal(readFileSync(skill, 'utf8'), previous)
+  assert.deepEqual(readdirSync(skills), ['sc-test'])
+  assert.equal(readFileSync(override, 'utf8'), '现有覆盖规则')
+  for (const { file, personal } of [codex, agy]) assert.equal(readFileSync(file, 'utf8'), personal)
+})
+
+function existingSkill(skills: string, dir: string) {
+  const skill = join(skills, dir, 'SKILL.md')
+  const previous = `---\nname: ${basename(dir)}\ndescription: 个人技能\n---\n`
+  mkdirSync(dirname(skill), { recursive: true })
+  writeFileSync(skill, previous)
+  return { skill, previous }
+}
+
+function assertFailedInstall({ skills, codex, agy, install }: ReturnType<typeof fixture>, dir: string) {
+  const { skill, previous } = existingSkill(skills, dir)
+  const before = readdirSync(skills, { recursive: true })
+  assert.throws(() => install('--agents', 'codex'),
+    error => error instanceof Error && 'status' in error && Number(error.status) > 0)
+  assert.deepEqual(readdirSync(skills, { recursive: true }), before)
+  assert.equal(readFileSync(skill, 'utf8'), previous)
+  for (const { file, personal } of [codex, agy]) assert.equal(readFileSync(file, 'utf8'), personal)
+}
+
+test('npx 遇到只读配置目录时退出失败，保留已有技能和规则', { skip: !process.getuid?.() }, t => {
+  const setup = fixture(t)
+  mkdirSync(setup.configHome, { mode: 0o555 })
+  try {
+    assertFailedInstall(setup, 'sc-test')
+  } finally {
+    chmodSync(setup.configHome, 0o755)
+  }
+})
+
+test('npx 遇到同名技能分类目录时退出失败，保留个人子技能和规则', t => {
+  assertFailedInstall(fixture(t), 'sc-test/nested')
+})
+
+test('npx 遇到只读旧技能时退出失败，其余技能和规则保持不变', { skip: !process.getuid?.() }, t => {
+  const setup = fixture(t)
+  const locked = existingSkill(setup.skills, 'sc-test')
+  const personal = existingSkill(setup.skills, 'personal-skill')
+  chmodSync(locked.skill, 0o444)
+  chmodSync(dirname(locked.skill), 0o555)
+  try {
+    assertFailedInstall(setup, 'sc-review')
+    for (const { skill, previous } of [locked, personal]) assert.equal(readFileSync(skill, 'utf8'), previous)
+  } finally {
+    chmodSync(dirname(locked.skill), 0o755)
+    chmodSync(locked.skill, 0o644)
+  }
 })
