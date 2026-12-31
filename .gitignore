@@ -3,5 +3,4 @@
 .env.*
 node_modules/
 __pycache__/
-/AGENTS.md
 /private/
